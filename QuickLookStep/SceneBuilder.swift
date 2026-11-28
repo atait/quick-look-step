@@ -194,8 +194,8 @@ enum SceneBuilder {
         return material
     }
 
-    /// Centres and scales `node`, then adds the camera and lights shared by
-    /// the preview and the thumbnail.
+    /// Centres and scales `node`, stands it upright, then adds the camera and
+    /// lights shared by the preview and the thumbnail.
     private static func frame(_ node: SCNNode) throws -> SCNScene {
         let scene = SCNScene()
         scene.rootNode.addChildNode(node)
@@ -222,15 +222,20 @@ enum SceneBuilder {
         let sf = Float(scaleFactor)
         node.scale = SCNVector3(sf, sf, sf)
 
-        // Re-centre so model origin is at (0,0,0)
+        // CAD and 3D-printing files are Z-up; SceneKit's camera and its orbit
+        // control are Y-up. Tip the model −90° about X so that +Z points up:
+        // (x, y, z) → (x, z, −y).
+        node.eulerAngles = SCNVector3(-CGFloat.pi / 2, 0, 0)
+
+        // Re-centre so the (rotated) model's centre is at (0,0,0)
         let center = SCNVector3(
             (maxBounds.x + minBounds.x) / 2.0,
             (maxBounds.y + minBounds.y) / 2.0,
             (maxBounds.z + minBounds.z) / 2.0
         )
         node.position = SCNVector3(Float(-center.x * scaleFactor),
-                                   Float(-center.y * scaleFactor),
-                                   Float(-center.z * scaleFactor))
+                                   Float(-center.z * scaleFactor),
+                                   Float(center.y * scaleFactor))
 
         // --- Camera setup ---
         let cameraNode = SCNNode()
