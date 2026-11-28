@@ -3,21 +3,37 @@ import Cocoa
 import Quartz
 
 
-/// A tiny helper that converts a STEP or VRML file into a ready-to-render
+/// A tiny helper that converts a STEP, VRML or 3MF file into a ready-to-render
 /// `SCNScene`, replicating the same camera and lighting configuration we use in
 /// the preview extension so thumbnails and previews look identical before any
 /// user interaction.
 enum SceneBuilder {
     /// Builds a SceneKit scene containing the geometry loaded from the STEP
-    /// (`.step`/`.stp`) or VRML 2.0 (`.wrl`) file at `url`.
+    /// (`.step`/`.stp`), VRML 2.0 (`.wrl`) or 3MF (`.3mf`) file at `url`.
     /// - Throws: An `NSError` if the STEP file cannot be parsed by the Rust
-    ///           backend, or a `VRMLError` for VRML files.
+    ///           backend, a `VRMLError` for VRML files, or a `ThreeMFError`
+    ///           for 3MF files.
     static func scene(for url: URL) throws -> SCNScene {
+        try pages(for: url)[0].scene
+    }
+
+    /// One independently framed scene of a file, with a title to show on its tab.
+    struct Page {
+        var title: String
+        var scene: SCNScene
+    }
+
+    /// Like `scene(for:)`, but splits files that hold several views into one
+    /// scene each: currently the build plates of a multi-plate 3MF project.
+    /// Always returns at least one page.
+    static func pages(for url: URL) throws -> [Page] {
         switch url.pathExtension.lowercased() {
         case "step", "stp":
-            return try frame(stepNode(for: url))
+            return [Page(title: "", scene: try frame(stepNode(for: url)))]
         case "wrl":
-            return try frame(vrmlNode(for: url))
+            return [Page(title: "", scene: try frame(vrmlNode(for: url)))]
+        case "3mf":
+            return try threeMFPages(for: url)
         default:
             throw NSError(
                 domain: "SceneBuilder",
@@ -157,6 +173,101 @@ enum SceneBuilder {
         return root
     }
 
+    /// Loads a 3MF file into one single-geometry scene per build plate. 3MF
+    /// colours are not read, so everything gets one neutral material.
+    private static func threeMFPages(for url: URL) throws -> [Page] {
+        let start = CFAbsoluteTimeGetCurrent()
+        let model = try ThreeMFParser.parse(url: url)
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000.0
+        NSLog("ThreeMFParser.parse(%@) -> %d plate(s), %d triangles in %.2f ms",
+              url.path, model.plates.count, model.triangleCount, elapsedMs)
+
+        var pages: [Page] = []
+        for plate in model.plates {
+            var positions: [Float] = []
+            var normals: [Float] = []
+            positions.reserveCapacity(plate.meshes.reduce(0) { $0 + model.meshes[$1].positions.count })
+            normals.reserveCapacity(positions.capacity)
+            for index in plate.meshes {
+                positions.append(contentsOf: model.meshes[index].positions)
+                normals.append(contentsOf: model.meshes[index].normals)
+            }
+
+            // The parser emits unshared vertices, three per triangle.
+            let indices = [UInt32](0..<UInt32(positions.count / 3))
+            let geometry = SCNGeometry(
+                sources: [
+                    floatSource(positions, semantic: .vertex),
+                    floatSource(normals, semantic: .normal),
+                ],
+                elements: [
+                    SCNGeometryElement(
+                        data: indices.withUnsafeBufferPointer { Data(buffer: $0) },
+                        primitiveType: .triangles,
+                        primitiveCount: indices.count / 3,
+                        bytesPerIndex: MemoryLayout<UInt32>.size
+                    ),
+                ]
+            )
+            let material = SCNMaterial()
+            material.lightingModel = .blinn
+            material.diffuse.contents = NSColor(white: 0.8, alpha: 1)
+            // Mirrored components flip the winding.
+            material.isDoubleSided = true
+            geometry.firstMaterial = material
+
+            let root = SCNNode()
+            root.addChildNode(SCNNode(geometry: geometry))
+            guard let bed = plate.bed else {
+                pages.append(Page(title: plate.name, scene: try frame(root)))
+                continue
+            }
+            root.addChildNode(bedNode(bed))
+
+            // Aim the camera at the parts, not the whole bed, or small parts
+            // would be specks; but keep at least 40% of the bed in view so the
+            // plate still reads as a plate.
+            var lo = SIMD3<Float>(repeating: .infinity)
+            var hi = SIMD3<Float>(repeating: -.infinity)
+            for index in plate.meshes where model.meshes[index].triangleCount > 0 {
+                lo = simd_min(lo, model.meshes[index].boundsMin)
+                hi = simd_max(hi, model.meshes[index].boundsMax)
+            }
+            let centre = (lo + hi) / 2
+            let half = SIMD3<Float>(
+                max((hi.x - lo.x) / 2, bed.size.x * 0.2),
+                max((hi.y - lo.y) / 2, bed.size.y * 0.2),
+                0
+            )
+            lo = simd_min(lo, centre - half)
+            hi = simd_max(hi, centre + half)
+            let focus = (
+                min: SCNVector3(CGFloat(lo.x), CGFloat(lo.y), CGFloat(lo.z)),
+                max: SCNVector3(CGFloat(hi.x), CGFloat(hi.y), CGFloat(hi.z))
+            )
+            pages.append(Page(title: plate.name, scene: try frame(root, focus: focus)))
+        }
+        return pages
+    }
+
+    /// A thin black slab for the printer's build plate, its top face at z = 0.
+    private static func bedNode(_ bed: ThreeMFBed) -> SCNNode {
+        let thickness: CGFloat = 2
+        let box = SCNBox(width: CGFloat(bed.size.x), height: CGFloat(bed.size.y), length: thickness, chamferRadius: 0)
+        let material = SCNMaterial()
+        material.lightingModel = .blinn
+        material.diffuse.contents = NSColor(white: 0.03, alpha: 1)
+        material.specular.contents = NSColor(white: 0.15, alpha: 1)
+        box.firstMaterial = material
+        let node = SCNNode(geometry: box)
+        node.position = SCNVector3(
+            CGFloat(bed.origin.x + bed.size.x / 2),
+            CGFloat(bed.origin.y + bed.size.y / 2),
+            -thickness / 2
+        )
+        return node
+    }
+
     private static func floatSource(_ values: [Float], semantic: SCNGeometrySource.Semantic) -> SCNGeometrySource {
         SCNGeometrySource(
             data: values.withUnsafeBufferPointer { Data(buffer: $0) },
@@ -195,13 +306,14 @@ enum SceneBuilder {
     }
 
     /// Centres and scales `node`, stands it upright, then adds the camera and
-    /// lights shared by the preview and the thumbnail.
-    private static func frame(_ node: SCNNode) throws -> SCNScene {
+    /// lights shared by the preview and the thumbnail. The camera fits `focus`
+    /// (in `node`'s coordinates) when given, otherwise everything in `node`.
+    private static func frame(_ node: SCNNode, focus: (min: SCNVector3, max: SCNVector3)? = nil) throws -> SCNScene {
         let scene = SCNScene()
         scene.rootNode.addChildNode(node)
 
         // --- Scale & centre geometry ---
-        let (minBounds, maxBounds) = node.boundingBox
+        let (minBounds, maxBounds) = focus ?? node.boundingBox
         let size = SCNVector3(
             maxBounds.x - minBounds.x,
             maxBounds.y - minBounds.y,
