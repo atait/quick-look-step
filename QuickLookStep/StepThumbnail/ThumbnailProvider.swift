@@ -11,9 +11,33 @@ import Cocoa
 import Metal
 
 class ThumbnailProvider: QLThumbnailProvider {
+    /// Files larger than this get no thumbnail (Finder shows the generic
+    /// icon); they are still previewable with the space bar. STEP is capped
+    /// lower because tessellating it is far slower per byte than reading VRML.
+    private static let maxStepBytes = 2 * 1024 * 1024
+    private static let maxVRMLBytes = 8 * 1024 * 1024
+
+    /// Finder asks for many thumbnails at once and there is no way to cancel
+    /// one. A single low-priority serial queue keeps the extension to about
+    /// one core however many requests are pending.
+    private static let workQueue = DispatchQueue(label: "StepThumbnail.render", qos: .utility)
+
+    private static func isTooLarge(_ url: URL) -> Bool {
+        guard let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+            return false
+        }
+        let isVRML = url.pathExtension.lowercased() == "wrl"
+        return bytes > (isVRML ? maxVRMLBytes : maxStepBytes)
+    }
+
     override func provideThumbnail(for request: QLFileThumbnailRequest, _ handler: @escaping (QLThumbnailReply?, Error?) -> Void) {
-        // We perform heavy work off the main thread.
-        DispatchQueue.global(qos: .userInitiated).async {
+        if Self.isTooLarge(request.fileURL) {
+            // No reply and no error: the system falls back to the file icon.
+            handler(nil, nil)
+            return
+        }
+
+        Self.workQueue.async {
             do {
                 // Build the scene using the shared helper.
                 let scene = try SceneBuilder.scene(for: request.fileURL)
