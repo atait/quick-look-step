@@ -16,6 +16,7 @@
 				<string>a360.step</string>
 				<string>com.johnboiles.step</string>
 				<string>org.web3d.vrml</string>
+				<string>com.bambulab.3mf</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>
