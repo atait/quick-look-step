@@ -22,6 +22,7 @@ class ThumbnailProvider: QLThumbnailProvider {
     private static let maxBytesByExtension: [String: Int] = [
         "step": 16 * 1024 * 1024,
         "stp": 16 * 1024 * 1024,
+        "wrl": 32 * 1024 * 1024,
     ]
     private static let defaultMaxBytes = 64 * 1024 * 1024
 
