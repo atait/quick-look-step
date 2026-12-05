@@ -11,8 +11,33 @@ import Cocoa
 import Metal
 
 class ThumbnailProvider: QLThumbnailProvider {
-    private static let conversionQueue = DispatchQueue(label: "com.johnboiles.QuickLookStep.thumbnail", qos: .userInitiated)
+    /// Finder asks for a thumbnail of every file in a folder and offers no way
+    /// to cancel one, so the serial queue runs below interactive work.
+    private static let conversionQueue = DispatchQueue(label: "com.johnboiles.QuickLookStep.thumbnail", qos: .utility)
+
+    /// Files larger than this get no thumbnail (Finder shows the generic icon);
+    /// they are still previewable with the space bar. Keyed by lowercased
+    /// extension. B-rep formats are capped lower because tessellating them
+    /// costs far more per byte than reading a mesh.
+    private static let maxBytesByExtension: [String: Int] = [
+        "step": 16 * 1024 * 1024,
+        "stp": 16 * 1024 * 1024,
+    ]
+    private static let defaultMaxBytes = 64 * 1024 * 1024
+
+    private static func isTooLarge(_ url: URL) -> Bool {
+        guard let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+            return false
+        }
+        return bytes > (maxBytesByExtension[url.pathExtension.lowercased()] ?? defaultMaxBytes)
+    }
+
     override func provideThumbnail(for request: QLFileThumbnailRequest, _ handler: @escaping (QLThumbnailReply?, Error?) -> Void) {
+        if Self.isTooLarge(request.fileURL) {
+            // No reply and no error: the system falls back to the file icon.
+            handler(nil, nil)
+            return
+        }
         // Finder may need every item in a directory: these independent requests
         // remain FIFO. The provider SDK exposes no per-request cancellation hook.
         Self.conversionQueue.async {
