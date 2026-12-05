@@ -37,3 +37,12 @@ app: ffi
 	xcodebuild -project QuickLookStep/QuickLookStep.xcodeproj -scheme QuickLookStep \
 	  -configuration Release -destination 'generic/platform=macOS' \
 	  -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+
+# VRML parser benchmark/smoke test. Extra files: make vrml-bench FILES="a.wrl b.wrl"
+.PHONY: vrml-bench
+vrml-bench:
+	mkdir -p build
+	swiftc -O QuickLookStep/VRMLParser.swift Tools/vrmlbench/main.swift -o build/vrmlbench
+	./build/vrmlbench Tools/vrmlbench/fixtures/*.wrl $(FILES)
+	@echo "Expected failures:"
+	! ./build/vrmlbench Tools/vrmlbench/fixtures/invalid/*.wrl
