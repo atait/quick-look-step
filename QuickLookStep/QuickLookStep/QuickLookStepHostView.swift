@@ -33,7 +33,7 @@ struct QuickLookStepHostView: View {
                     SceneKitView(scene: scene)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if !isLoading {
-                    Text("Drop a STEP, 3MF or FCStd file")
+                    Text("Drop a STEP, 3MF, FCStd or VRML file")
                         .font(.headline)
                         .foregroundStyle(.secondary)
                 }
@@ -93,7 +93,7 @@ struct QuickLookStepHostView: View {
                         loadStep(url, request: request)
                     } else {
                         isLoading = false
-                        loadError = error?.localizedDescription ?? "Drop a local STEP, 3MF or FCStd file."
+                        loadError = error?.localizedDescription ?? "Drop a local STEP, 3MF, FCStd or VRML file."
                     }
                 }
             }

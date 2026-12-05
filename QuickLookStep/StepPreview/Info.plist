@@ -20,6 +20,7 @@
 				<string>com.bambulab.3mf</string>
 				<string>com.turbozen.3mf</string>
 				<string>org.freecad.fcstd</string>
+				<string>org.web3d.vrml</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>
