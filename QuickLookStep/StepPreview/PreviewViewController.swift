@@ -19,6 +19,9 @@ class PreviewViewController: NSViewController, QLPreviewingController {
     private(set) var previewResult: SceneBuilder.PreviewResult?
     private(set) var coverageNotice: CoverageNotice?
     private(set) var coverageNoticeView = CoverageNoticeView(frame: .zero)
+    /// Tabs along the bottom edge for switching views, when the file has
+    /// several (the build plates of a multi-plate 3MF project).
+    private var pageTabs: NSSegmentedControl?
 
     override var nibName: NSNib.Name? {
         return NSNib.Name("PreviewViewController")
@@ -68,8 +71,8 @@ class PreviewViewController: NSViewController, QLPreviewingController {
             previewResult = preview
             coverageNotice = preview.notice
             coverageNoticeView.update(preview.notice)
-            scnView.scene = preview.scene
-            scnView.pointOfView = preview.scene.rootNode.childNode(withName: "camera", recursively: true)
+            show(preview.scene)
+            rebuildPageTabs()
         } catch {
             if currentRequest == identity { clearPreview() }
             throw error
@@ -83,7 +86,43 @@ class PreviewViewController: NSViewController, QLPreviewingController {
         clearPreview()
     }
 
+    private func show(_ scene: SCNScene) {
+        scnView.scene = scene
+        // Each page has its own camera; drop any orbit left over from the last one.
+        scnView.pointOfView = scene.rootNode.childNode(withName: "camera", recursively: true)
+    }
+
+    private func rebuildPageTabs() {
+        pageTabs?.removeFromSuperview()
+        pageTabs = nil
+        guard let pages = previewResult?.pages, pages.count > 1 else { return }
+
+        let tabs = NSSegmentedControl(
+            labels: pages.map(\.title),
+            trackingMode: .selectOne,
+            target: self,
+            action: #selector(pageTabClicked(_:))
+        )
+        tabs.selectedSegment = 0
+        tabs.translatesAutoresizingMaskIntoConstraints = false
+        tabs.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.addSubview(tabs)
+        NSLayoutConstraint.activate([
+            tabs.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            tabs.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -22),
+            tabs.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 12),
+        ])
+        pageTabs = tabs
+    }
+
+    @objc private func pageTabClicked(_ sender: NSSegmentedControl) {
+        guard let pages = previewResult?.pages, pages.indices.contains(sender.selectedSegment) else { return }
+        show(pages[sender.selectedSegment].scene)
+    }
+
     private func clearPreview() {
+        pageTabs?.removeFromSuperview()
+        pageTabs = nil
         previewResult = nil
         coverageNotice = nil
         coverageNoticeView.update(nil)
