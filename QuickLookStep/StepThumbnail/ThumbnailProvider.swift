@@ -20,8 +20,8 @@ class ThumbnailProvider: QLThumbnailProvider {
     /// extension. B-rep formats are capped lower because tessellating them
     /// costs far more per byte than reading a mesh.
     private static let maxBytesByExtension: [String: Int] = [
-        "step": 16 * 1024 * 1024,
-        "stp": 16 * 1024 * 1024,
+        "step": 32 * 1024 * 1024,
+        "stp": 32 * 1024 * 1024,
     ]
     private static let defaultMaxBytes = 64 * 1024 * 1024
 
