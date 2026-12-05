@@ -192,9 +192,13 @@ enum SceneBuilder {
         let sf = Float(scaleFactor)
         guard sf.isFinite, sf > 0 else { throw failure("The model extent exceeds SceneKit display limits.") }
         modelNode.scale = SCNVector3(sf, sf, sf)
+        // CAD and 3D-printing files are Z-up; SceneKit's camera and its orbit
+        // control are Y-up. Tip the model -90 degrees about X so that +Z points
+        // up: (x, y, z) -> (x, z, -y), and centre the rotated model on the origin.
+        modelNode.eulerAngles = SCNVector3(-CGFloat.pi / 2, 0, 0)
         modelNode.position = SCNVector3(Float(-(maxBounds.x + minBounds.x) * scaleFactor / 2),
-                                       Float(-(maxBounds.y + minBounds.y) * scaleFactor / 2),
-                                       Float(-(maxBounds.z + minBounds.z) * scaleFactor / 2))
+                                       Float(-(maxBounds.z + minBounds.z) * scaleFactor / 2),
+                                       Float((maxBounds.y + minBounds.y) * scaleFactor / 2))
         let cameraNode = SCNNode()
         cameraNode.name = "camera"
         let camera = SCNCamera()
