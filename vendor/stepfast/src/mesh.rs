@@ -149,21 +149,42 @@ impl Mesh {
             });
         }
         // A single origin cannot retain tiny components spread across an enormous
-        // assembly. Reject material triangles collapsed by packing; tolerate only
-        // already numerically degenerate source triangles such as sphere poles.
+        // assembly. Reject material triangles collapsed by packing; tolerate
+        // already numerically degenerate source triangles such as sphere poles,
+        // and source slivers that only flatten: thinner than 1e-4 of their
+        // length, their extent survives packing and the height they lose is
+        // within the packing displacement itself.
         for tri in indices.chunks_exact(3) {
             let packed: [[f64; 3]; 3] =
                 std::array::from_fn(|i| vertices[tri[i] as usize].position.map(f64::from));
-            if cross(sub(packed[1], packed[0]), sub(packed[2], packed[0])) == [0.0; 3] {
+            let packed_a = sub(packed[1], packed[0]);
+            let packed_b = sub(packed[2], packed[0]);
+            if cross(packed_a, packed_b) == [0.0; 3] {
                 let world: [[f64; 3]; 3] = std::array::from_fn(|i| {
                     std::array::from_fn(|j| positions[tri[i] as usize * 3 + j])
                 });
                 let a = sub(world[1], world[0]);
                 let b = sub(world[2], world[0]);
-                let normal = cross(a, b);
+                let c = sub(world[2], world[1]);
+                let area2 = {
+                    let normal = cross(a, b);
+                    normal[0].hypot(normal[1]).hypot(normal[2])
+                };
                 let edge_scale = dot(a, a).max(dot(b, b));
-                if normal[0].hypot(normal[1]).hypot(normal[2]) > edge_scale * 1e-12 {
-                    return Err(fail("f32 packing collapses nondegenerate geometry; model needs per-part origins or f64 rendering"));
+                if area2 > edge_scale * 1e-12 {
+                    let longest2 = edge_scale.max(dot(c, c));
+                    let packed_c = sub(packed[2], packed[1]);
+                    let packed_longest2 = dot(packed_a, packed_a)
+                        .max(dot(packed_b, packed_b))
+                        .max(dot(packed_c, packed_c));
+                    let longest = longest2.sqrt();
+                    let height = area2 / longest;
+                    let flattened_sliver = height <= longest * 1e-4
+                        && height <= 4.0 * max_position_error
+                        && packed_longest2 >= longest2 * 0.25;
+                    if !flattened_sliver {
+                        return Err(fail("f32 packing collapses nondegenerate geometry; model needs per-part origins or f64 rendering"));
+                    }
                 }
             }
         }
