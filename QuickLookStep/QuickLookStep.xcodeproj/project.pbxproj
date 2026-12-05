@@ -18,8 +18,11 @@
 		42EF487D2E25818200C63E21 /* libstepfast_ffi.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 42EF487B2E25818200C63E21 /* libstepfast_ffi.a */; };
 		42EF487E2E25818200C63E21 /* libstepfast_ffi.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 42EF487B2E25818200C63E21 /* libstepfast_ffi.a */; };
 		42EF489F2E25C9A300C63E21 /* SceneBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EF489E2E25C9A300C63E21 /* SceneBuilder.swift */; };
+		42EF48A32E25C9A300C63E21 /* VRMLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EF48A22E25C9A300C63E21 /* VRMLParser.swift */; };
 		42EF48A02E25C9A300C63E21 /* SceneBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EF489E2E25C9A300C63E21 /* SceneBuilder.swift */; };
+		42EF48A42E25C9A300C63E21 /* VRMLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EF48A22E25C9A300C63E21 /* VRMLParser.swift */; };
 		42EF48A12E25C9A300C63E21 /* SceneBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EF489E2E25C9A300C63E21 /* SceneBuilder.swift */; };
+		42EF48A52E25C9A300C63E21 /* VRMLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42EF48A22E25C9A300C63E21 /* VRMLParser.swift */; };
 		5F0000000000000000000011 /* libstepfast_occt.dylib in Embed STEPfast */ = {isa = PBXBuildFile; fileRef = 5F0000000000000000000001; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5F0000000000000000000012 /* libstepfast_occt.dylib in Embed STEPfast */ = {isa = PBXBuildFile; fileRef = 5F0000000000000000000001; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5F0000000000000000000013 /* libstepfast_occt.dylib in Embed STEPfast */ = {isa = PBXBuildFile; fileRef = 5F0000000000000000000001; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
@@ -95,6 +98,7 @@
 		42EF487B2E25818200C63E21 /* libstepfast_ffi.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libstepfast_ffi.a; sourceTree = "<group>"; };
 		42EF487F2E25824600C63E21 /* Shared-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Shared-Bridging-Header.h"; sourceTree = "<group>"; };
 		42EF489E2E25C9A300C63E21 /* SceneBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneBuilder.swift; sourceTree = "<group>"; };
+		42EF48A22E25C9A300C63E21 /* VRMLParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VRMLParser.swift; sourceTree = "<group>"; };
 		5F0000000000000000000001 /* libstepfast_occt.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; path = libstepfast_occt.dylib; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -190,6 +194,7 @@
 				42E196C72E2577BA009F11FB /* Products */,
 				42EF487F2E25824600C63E21 /* Shared-Bridging-Header.h */,
 				42EF489E2E25C9A300C63E21 /* SceneBuilder.swift */,
+				42EF48A22E25C9A300C63E21 /* VRMLParser.swift */,
 				5F0000000000000000000080 /* LatestWorkScheduler.swift */,
 			);
 			sourceTree = "<group>";
@@ -363,6 +368,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				42EF48A02E25C9A300C63E21 /* SceneBuilder.swift in Sources */,
+				42EF48A42E25C9A300C63E21 /* VRMLParser.swift in Sources */,
 				5F0000000000000000000081 /* LatestWorkScheduler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -372,6 +378,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				42EF489F2E25C9A300C63E21 /* SceneBuilder.swift in Sources */,
+				42EF48A32E25C9A300C63E21 /* VRMLParser.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -380,6 +387,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				42EF48A12E25C9A300C63E21 /* SceneBuilder.swift in Sources */,
+				42EF48A52E25C9A300C63E21 /* VRMLParser.swift in Sources */,
 				5F0000000000000000000082 /* LatestWorkScheduler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

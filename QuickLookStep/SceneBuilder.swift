@@ -77,6 +77,10 @@ enum SceneBuilder {
     }
 
     private static func build(for url: URL, providerURL: URL?, allowPartial: Bool) throws -> PreviewResult {
+        if url.pathExtension.caseInsensitiveCompare("wrl") == .orderedSame {
+            // VRML is read in Swift and needs neither STEPfast nor its provider.
+            return PreviewResult(scene: try frame(vrmlNode(for: url)), notice: nil, metadataJSON: "{}")
+        }
         let provider = providerURL ?? Bundle.main.privateFrameworksURL?
             .appendingPathComponent("libstepfast_occt.dylib")
         let isThreeMF = url.pathExtension.caseInsensitiveCompare("3mf") == .orderedSame
@@ -145,7 +149,6 @@ enum SceneBuilder {
             if hasAlpha { transparent.append(contentsOf: [a, b, c]) }
             else { opaque.append(contentsOf: [a, b, c]) }
         }
-        let scene = SCNScene()
         let modelNode = SCNNode()
         modelNode.name = "STEPfast \(backend)"
         func addGeometry(_ triangles: [UInt32], transparent: Bool) {
@@ -168,10 +171,17 @@ enum SceneBuilder {
         }
         addGeometry(opaque, transparent: false)
         addGeometry(transparent, transparent: true)
+        return PreviewResult(scene: try frame(modelNode), notice: notice, metadataJSON: metadataJSON)
+    }
+
+    /// Centres and scales `modelNode`, then adds the camera and lights shared
+    /// by every format, preview and thumbnail alike.
+    private static func frame(_ modelNode: SCNNode) throws -> SCNScene {
+        let scene = SCNScene()
         scene.rootNode.addChildNode(modelNode)
 
-        // Positions are already recentered in Rust. Keep them local to preserve
-        // precision for assemblies located far from the world origin.
+        // STEPfast positions are already recentered in Rust. Keep them local to
+        // preserve precision for assemblies located far from the world origin.
         let (minBounds, maxBounds) = modelNode.boundingBox
         let size = SCNVector3(maxBounds.x - minBounds.x, maxBounds.y - minBounds.y,
                               maxBounds.z - minBounds.z)
@@ -216,7 +226,98 @@ enum SceneBuilder {
         ambient.light?.color = NSColor(white: 1, alpha: 1)
         ambient.light?.intensity = 300
         scene.rootNode.addChildNode(ambient)
-        return PreviewResult(scene: scene, notice: notice, metadataJSON: metadataJSON)
+        return scene
+    }
+
+    /// Loads a VRML 2.0 file into a node with one child geometry per distinct
+    /// material, so component colours show up. Shapes sharing a material are
+    /// merged: KiCad boards have tens of thousands of Shapes but only dozens of
+    /// materials, and one node per Shape makes rendering several times slower.
+    private static func vrmlNode(for url: URL) throws -> SCNNode {
+        let start = CFAbsoluteTimeGetCurrent()
+        let vrml = try VRMLParser.parse(url: url)
+        NSLog("VRMLParser: %d parts, %d triangles in %.2f ms",
+              vrml.parts.count, vrml.triangleCount, (CFAbsoluteTimeGetCurrent() - start) * 1000)
+
+        var order: [VRMLMaterial?] = []
+        var partsByMaterial: [VRMLMaterial?: [VRMLPart]] = [:]
+        for part in vrml.parts {
+            if partsByMaterial[part.material] == nil { order.append(part.material) }
+            partsByMaterial[part.material, default: []].append(part)
+        }
+
+        let root = SCNNode()
+        root.name = "VRML"
+        for key in order {
+            let parts = partsByMaterial[key]!
+            var positions: [Float] = []
+            var normals: [Float] = []
+            var indices: [UInt32] = []
+            positions.reserveCapacity(parts.reduce(0) { $0 + $1.positions.count })
+            normals.reserveCapacity(positions.capacity)
+            indices.reserveCapacity(parts.reduce(0) { $0 + $1.indices.count })
+            for part in parts {
+                let base = UInt32(positions.count / 3)
+                positions.append(contentsOf: part.positions)
+                normals.append(contentsOf: part.normals)
+                indices.append(contentsOf: part.indices.lazy.map { $0 + base })
+            }
+
+            let geometry = SCNGeometry(
+                sources: [
+                    floatSource(positions, semantic: .vertex),
+                    floatSource(normals, semantic: .normal),
+                ],
+                elements: [
+                    SCNGeometryElement(
+                        data: indices.withUnsafeBufferPointer { Data(buffer: $0) },
+                        primitiveType: .triangles,
+                        primitiveCount: indices.count / 3,
+                        bytesPerIndex: MemoryLayout<UInt32>.size
+                    ),
+                ]
+            )
+            geometry.firstMaterial = material(for: key)
+            root.addChildNode(SCNNode(geometry: geometry))
+        }
+        return root
+    }
+
+    private static func floatSource(_ values: [Float], semantic: SCNGeometrySource.Semantic) -> SCNGeometrySource {
+        SCNGeometrySource(
+            data: values.withUnsafeBufferPointer { Data(buffer: $0) },
+            semantic: semantic,
+            vectorCount: values.count / 3,
+            usesFloatComponents: true,
+            componentsPerVector: 3,
+            bytesPerComponent: MemoryLayout<Float>.size,
+            dataOffset: 0,
+            dataStride: 3 * MemoryLayout<Float>.size
+        )
+    }
+
+    private static func material(for vrml: VRMLMaterial?) -> SCNMaterial {
+        func color(_ c: SIMD3<Float>) -> NSColor {
+            NSColor(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)
+        }
+        let material = SCNMaterial()
+        material.lightingModel = .blinn
+        // KiCad models don't have consistent winding.
+        material.isDoubleSided = true
+        guard let vrml else {
+            material.diffuse.contents = NSColor.white
+            return material
+        }
+        material.diffuse.contents = color(vrml.diffuse)
+        material.specular.contents = color(vrml.specular)
+        material.emission.contents = color(vrml.emissive)
+        // VRML97 maps shininess [0, 1] to a Blinn exponent of shininess × 128.
+        material.shininess = CGFloat(max(1, vrml.shininess * 128))
+        if vrml.transparency > 0 {
+            material.transparency = CGFloat(1 - vrml.transparency)
+            material.transparencyMode = .dualLayer
+        }
+        return material
     }
 }
 
